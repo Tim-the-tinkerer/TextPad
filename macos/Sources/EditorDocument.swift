@@ -99,12 +99,9 @@ final class EditorDocument: NSObject {
         lineEnding = LineEnding.detect(in: content)
     }
 
-    func updateLineEndingIfNeeded(editedRange: NSRange, delta: Int, in text: String) {
+    func updateLineEndingFromEditorText(_ text: String) {
         guard !isRichText else { return }
-        guard text.utf16.count <= LargeFileSupport.largeDocumentThreshold else { return }
-        guard LineEnding.editMayAffectLineEndings(editedRange: editedRange, delta: delta, in: text as NSString) else {
-            return
-        }
+        guard (text as NSString).length <= LargeFileSupport.largeDocumentThreshold else { return }
         lineEnding = LineEnding.detect(in: text)
     }
 
@@ -143,7 +140,14 @@ final class EditorDocument: NSObject {
         try data.write(to: target, options: .atomic)
         fileURL = target
         format = DocumentFormat.detect(from: target)
-        language = format == .plainText ? SyntaxLanguage.detect(from: target) : .plain
+        if format == .plainText {
+            let detected = SyntaxLanguage.detect(from: target)
+            if detected != .plain {
+                language = detected
+            }
+        } else {
+            language = .plain
+        }
         if let rtfData { self.rtfData = rtfData }
         isDirty = false
         lastKnownDiskModDate = try? FileManager.default.attributesOfItem(atPath: target.path)[.modificationDate] as? Date
@@ -162,10 +166,16 @@ final class EditorDocument: NSObject {
 
     func hasChangedOnDisk() -> Bool {
         guard let url = fileURL, let lastKnownDiskModDate else { return false }
+        guard FileManager.default.fileExists(atPath: url.path) else { return true }
         guard let current = try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date else {
-            return false
+            return true
         }
         return current > lastKnownDiskModDate
+    }
+
+    func ensureDiskBaseline() {
+        guard lastKnownDiskModDate == nil else { return }
+        noteSavedToDisk()
     }
 
     func noteSavedToDisk() {
@@ -234,8 +244,18 @@ final class EditorDocument: NSObject {
         document.encoding = TextEncoding.supported.first { $0.name == entry.encodingName }?.encoding ?? .utf8
         document.writesByteOrderMark = entry.writesByteOrderMark ?? false
         document.lineEnding = LineEnding(rawValue: entry.lineEnding) ?? .lf
-        document.lineEndingPolicy = EditorPreferences.shared.lineEndingOnSave
-        document.language = document.isRichText ? .plain : SyntaxLanguage.detect(from: document.fileURL)
+        if let rawPolicy = entry.lineEndingPolicy, let policy = LineEndingPolicy(rawValue: rawPolicy) {
+            document.lineEndingPolicy = policy
+        } else {
+            document.lineEndingPolicy = EditorPreferences.shared.lineEndingOnSave
+        }
+        if document.isRichText {
+            document.language = .plain
+        } else if let rawLanguage = entry.language, let language = SyntaxLanguage(rawValue: rawLanguage) {
+            document.language = language
+        } else {
+            document.language = SyntaxLanguage.detect(from: document.fileURL)
+        }
         document.isDirty = true
         return document
     }

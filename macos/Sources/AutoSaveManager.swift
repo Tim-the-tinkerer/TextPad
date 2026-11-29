@@ -8,6 +8,8 @@ struct AutoSaveEntry: Codable {
     let encodingName: String
     let writesByteOrderMark: Bool?
     let lineEnding: String
+    let lineEndingPolicy: String?
+    let language: String?
     let savedAt: Date
     let format: String
     let rtfDataBase64: String?
@@ -61,6 +63,8 @@ final class AutoSaveManager {
             encodingName: TextEncoding.named(document.encoding),
             writesByteOrderMark: document.writesByteOrderMark,
             lineEnding: document.lineEnding.rawValue,
+            lineEndingPolicy: document.lineEndingPolicy.rawValue,
+            language: document.language.rawValue,
             savedAt: Date(),
             format: document.format.rawValue,
             rtfDataBase64: rtfBase64

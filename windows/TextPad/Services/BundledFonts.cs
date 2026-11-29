@@ -6,7 +6,17 @@ namespace TextPad.Services;
 
 public static class BundledFonts
 {
-    public static readonly string[] FamilyNames = ["Interlac", "Interlac Unicode"];
+    public static readonly string[] FamilyNames = [];
+
+    private static readonly string[] RetiredFamilyNames = ["Interlac", "Interlac Unicode"];
+
+    public static string EditorFontName(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored))
+            return "Consolas";
+        var name = stored.Trim();
+        return RetiredFamilyNames.Contains(name, StringComparer.OrdinalIgnoreCase) ? "Consolas" : name;
+    }
 
     private const uint FrPrivate = 0x10;
     private static readonly Dictionary<string, FontFamily> Families = new(StringComparer.OrdinalIgnoreCase);

@@ -34,6 +34,9 @@ public static class EditorTextSearch
             catch (RegexParseException)
             {
             }
+            catch (RegexMatchTimeoutException)
+            {
+            }
 
             return matches;
         }
@@ -72,6 +75,10 @@ public static class EditorTextSearch
                 return Regex.IsMatch(slice, $"^{query}$", regexOptions, TimeSpan.FromSeconds(2));
             }
             catch (RegexParseException)
+            {
+                return false;
+            }
+            catch (RegexMatchTimeoutException)
             {
                 return false;
             }

@@ -1,6 +1,6 @@
 ; TextPad Windows installer (Inno Setup 6) — 64-bit only
 #ifndef MyAppVersion
-  #define MyAppVersion "1.5.13"
+  #define MyAppVersion "1.5.14"
 #endif
 #ifndef MyAppSource
   #define MyAppSource "..\dist\x64-installer"

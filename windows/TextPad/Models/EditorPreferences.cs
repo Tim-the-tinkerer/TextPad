@@ -93,7 +93,7 @@ public sealed class EditorPreferences
                 ShowInvisibles = dto.ShowInvisibles,
                 TabWidth = dto.TabWidth is > 0 and < 16 ? dto.TabWidth : 4,
                 FontSize = dto.FontSize is >= 8 and <= 72 ? dto.FontSize : 13,
-                FontFamily = string.IsNullOrWhiteSpace(dto.FontFamily) ? "Consolas" : dto.FontFamily,
+                FontFamily = BundledFonts.EditorFontName(dto.FontFamily),
                 LineEndingPolicy = Enum.TryParse<LineEndingPolicy>(dto.LineEndingPolicy, out var le) ? le : LineEndingPolicy.Preserve,
                 DefaultEncoding = DocumentEncoding.EncodingFromName(dto.DefaultEncodingName),
                 AutoSaveEnabled = dto.AutoSaveEnabled,

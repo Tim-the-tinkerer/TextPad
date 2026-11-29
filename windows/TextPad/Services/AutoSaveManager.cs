@@ -14,6 +14,8 @@ public sealed class AutoSaveEntry
     public string Content { get; init; } = string.Empty;
     public string EncodingName { get; init; } = "UTF-8";
     public string LineEnding { get; init; } = "LF";
+    public string? LineEndingPolicy { get; init; }
+    public string? SyntaxLanguageName { get; init; }
     public string Format { get; init; } = "PlainText";
     public string? RtfDataBase64 { get; init; }
     public DateTime SavedAt { get; init; }
@@ -111,6 +113,8 @@ public sealed class AutoSaveManager
             Content = tab.Text,
             EncodingName = document.IsRichText ? "RTF" : DocumentEncoding.NameFor(document.Encoding),
             LineEnding = document.LineEnding.ToString(),
+            LineEndingPolicy = document.LineEndingPolicy.ToString(),
+            SyntaxLanguageName = document.SyntaxLanguage.ToString(),
             Format = document.Format.ToString(),
             RtfDataBase64 = document.IsRichText ? Convert.ToBase64String(tab.GetRtfBytes()) : null,
             SavedAt = DateTime.UtcNow

@@ -30,6 +30,9 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
     private var isPromptingForExternalChange = false
     private var hasLoadedDocumentIntoView = false
     private var isApplyingPresentation = false
+    private var pendingEditRange: NSRange?
+    private var pendingEditDelta = 0
+    private var pendingLineEndingDetection = false
     private var previewWebView: WKWebView?
     private var previewDivider: NSView?
     private(set) var isMarkdownPreviewVisible = false
@@ -142,6 +145,25 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
             self, selector: #selector(preferencesChanged),
             name: EditorPreferences.didChangeNotification, object: nil
         )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(undoOrRedoPerformed),
+            name: Notification.Name.NSUndoManagerDidUndoChange, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(undoOrRedoPerformed),
+            name: Notification.Name.NSUndoManagerDidRedoChange, object: nil
+        )
+    }
+
+    @objc private func undoOrRedoPerformed(_ notification: Notification) {
+        guard let manager = notification.object as? UndoManager, manager === textView.undoManager else { return }
+        guard !document.isRichText else { return }
+        guard (textView.string as NSString).length <= LargeFileSupport.largeDocumentThreshold else { return }
+        document.updateLineEndingFromEditorText(textView.string)
+        let full = NSRange(location: 0, length: (textView.string as NSString).length)
+        highlighter?.textDidChange(editedRange: full, delta: 0)
+        updateStatusBar()
+        lineNumberGutter?.needsDisplay = true
     }
 
     override func viewDidLayout() {
@@ -201,9 +223,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
            let attributed = NSAttributedString(rtf: rtf, documentAttributes: nil) {
             textView.textStorage?.setAttributedString(attributed)
         } else if document.isRichText {
-            let attrs = RichTextFormatting.defaultTypingAttributes(theme: theme)
             textView.textStorage?.setAttributedString(
-                NSAttributedString(string: document.content, attributes: attrs)
+                NSAttributedString(string: document.content, attributes: RichTextFormatting.storedAttributes())
             )
         } else {
             let font = EditorPreferences.shared.font
@@ -484,13 +505,20 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
-        let editedRange = (notification.userInfo?["NSEditedRange"] as? NSValue)?.rangeValue ?? NSRange(location: 0, length: 0)
-        let delta = (notification.userInfo?["NSDeltaLength"] as? NSNumber)?.intValue ?? 0
-
         if isApplyingPresentation {
             updateStatusBar()
             return
         }
+
+        // NSTextDidChangeNotification carries no edited range. The range was recorded
+        // in shouldChangeTextIn, while the old text was still in the view.
+        let hadRecordedEdit = pendingEditRange != nil
+        let editedRange = pendingEditRange ?? textView.selectedRange()
+        let delta = pendingEditDelta
+        let detectLineEndings = pendingLineEndingDetection || !hadRecordedEdit
+        pendingEditRange = nil
+        pendingEditDelta = 0
+        pendingLineEndingDetection = false
 
         if !document.isDirty {
             document.isDirty = true
@@ -500,8 +528,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         if document.isRichText {
             RichTextFormatting.refreshDisplayColors(EditorPreferences.shared.effectiveTheme, to: textView)
         } else {
-            if (textView.textStorage?.length ?? 0) <= LargeFileSupport.largeDocumentThreshold {
-                document.updateLineEndingIfNeeded(editedRange: editedRange, delta: delta, in: textView.string)
+            if detectLineEndings {
+                document.updateLineEndingFromEditorText(textView.string)
             }
             highlighter?.textDidChange(editedRange: editedRange, delta: delta)
         }
@@ -527,8 +555,32 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard !document.isRichText, let replacement = replacementString else { return true }
-        guard PlainTextEditing.shouldHandlePairing(replacement) else { return true }
-        return PlainTextEditing.handlePairing(replacement, in: textView, range: affectedCharRange)
+        if !PlainTextEditing.isProgrammaticEdit,
+           PlainTextEditing.shouldHandlePairing(replacement),
+           !PlainTextEditing.handlePairing(replacement, in: textView, range: affectedCharRange) {
+            return false
+        }
+        noteAcceptedPlainTextEdit(replacedRange: affectedCharRange, replacement: replacement, in: textView)
+        return true
+    }
+
+    private func noteAcceptedPlainTextEdit(replacedRange: NSRange, replacement: String, in textView: NSTextView) {
+        let current = textView.string as NSString
+        if LineEnding.editMayAffectLineEndings(in: current, replacedRange: replacedRange, replacement: replacement) {
+            pendingLineEndingDetection = true
+        }
+        guard replacedRange.location != NSNotFound else { return }
+        let newLength = (replacement as NSString).length
+        let newRange = NSRange(location: replacedRange.location, length: newLength)
+        if let existing = pendingEditRange {
+            let start = min(existing.location, newRange.location)
+            let end = max(NSMaxRange(existing), NSMaxRange(newRange))
+            pendingEditRange = NSRange(location: start, length: end - start)
+            pendingEditDelta += newLength - replacedRange.length
+        } else {
+            pendingEditRange = newRange
+            pendingEditDelta = newLength - replacedRange.length
+        }
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -566,6 +618,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     private func configureFileMonitoring() {
         fileChangeMonitor.stop()
+        document.ensureDiskBaseline()
         guard let url = document.fileURL else { return }
         fileChangeMonitor.watch(url: url) { [weak self] in
             self?.handleExternalFileChange()
@@ -576,9 +629,16 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         guard !isPromptingForExternalChange, document.hasChangedOnDisk() else { return }
         isPromptingForExternalChange = true
 
+        let missing = document.fileURL.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
         let alert = NSAlert()
-        alert.messageText = "File changed on disk"
-        alert.informativeText = "\"\(document.displayName.replacingOccurrences(of: " •", with: ""))\" was modified by another application."
+        let name = document.displayName.replacingOccurrences(of: " •", with: "")
+        if missing {
+            alert.messageText = "File removed on disk"
+            alert.informativeText = "\"\(name)\" was deleted or moved by another application."
+        } else {
+            alert.messageText = "File changed on disk"
+            alert.informativeText = "\"\(name)\" was modified by another application."
+        }
         alert.addButton(withTitle: "Reload")
         alert.addButton(withTitle: "Keep Current Version")
         let response = alert.runModal()
@@ -678,9 +738,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
             document.format = .richText
             document.language = .plain
             let theme = EditorPreferences.shared.effectiveTheme
-            let attrs = RichTextFormatting.defaultTypingAttributes(theme: theme)
             textView.textStorage?.setAttributedString(
-                NSAttributedString(string: document.content, attributes: attrs)
+                NSAttributedString(string: document.content, attributes: RichTextFormatting.storedAttributes())
             )
             RichTextFormatting.applyTheme(theme, to: textView)
             document.rtfData = RichTextFormatting.rtfData(from: textView)

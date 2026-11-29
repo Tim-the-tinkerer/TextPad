@@ -2,7 +2,7 @@
 
 TextPad is a lightweight text editor for macOS. It handles everyday plain-text and rich-text editing, syntax highlighting, large files, and multi-tab workflows.
 
-**Version 1.5.13**
+**Version 1.5.14**
 
 ---
 
@@ -130,7 +130,7 @@ Open via **TextPad → Preferences** (**⌘,**).
 | Setting | Description |
 |---------|-------------|
 | Theme | Light, Dark, Solarized, Sepia, or follow macOS (System) |
-| Font | Editor font family (plain text). Includes bundled Interlac and Interlac Unicode. |
+| Font | Editor font family (plain text). |
 | Font size | 8–72 pt |
 | Tab width | Spaces per tab when converting tabs |
 | Line endings on save | Preserve, LF, or CRLF |

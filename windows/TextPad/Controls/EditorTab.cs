@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Editing;
 using ICSharpCode.AvalonEdit.Rendering;
 using TextPad.Models;
@@ -28,6 +29,7 @@ public sealed class EditorTab : IDisposable
     private ContextMenu? _contextMenu;
     private readonly FileChangeMonitor _fileMonitor = new();
     private bool _suppressDirty;
+    private TextDocument? _lineEndingDocument;
     private Grid? _previewGrid;
     private WebBrowser? _previewBrowser;
     private GridSplitter? _previewSplitter;
@@ -94,11 +96,12 @@ public sealed class EditorTab : IDisposable
     {
         Document = document;
         PlainEditor = CreatePlainEditor();
-        PlainEditor.Document = new ICSharpCode.AvalonEdit.Document.TextDocument();
+        PlainEditor.Document = new TextDocument();
+        WatchPlainDocumentLineEndings();
         PlainEditor.TextChanged += OnPlainTextChanged;
         PlainEditor.TextArea.Caret.PositionChanged += OnCaretMoved;
         PlainEditor.TextArea.PreviewKeyDown += OnPlainPreviewKeyDown;
-        PlainEditor.TextArea.TextEntered += OnPlainTextEntered;
+        PlainEditor.TextArea.TextEntering += OnPlainTextEntering;
 
         View = PlainEditor;
         RichEditor = null;
@@ -125,6 +128,7 @@ public sealed class EditorTab : IDisposable
             _suppressDirty = false;
         }
 
+        WatchPlainDocumentLineEndings();
         FinishPlainContentSetup(payload);
     }
 
@@ -454,7 +458,7 @@ public sealed class EditorTab : IDisposable
         if (IsRichText)
         {
             // Keep the RTF font table. Assigning FontFamily/FontSize here
-            // replaced named faces such as Interlac Unicode with Segoe UI.
+            // replaced named faces with Segoe UI.
             _suppressDirty = true;
             try
             {
@@ -583,6 +587,7 @@ public sealed class EditorTab : IDisposable
     private void StartFileMonitoring()
     {
         _fileMonitor.Stop();
+        Document.EnsureDiskBaseline();
         if (string.IsNullOrEmpty(Document.FilePath) || !File.Exists(Document.FilePath))
             return;
 
@@ -614,15 +619,58 @@ public sealed class EditorTab : IDisposable
 
     private void OnPlainTextChanged(object? sender, EventArgs e)
     {
-        if (!_suppressDirty
-            && PlainEditor is not null
-            && PlainEditor.Document.TextLength <= LargeFileSupport.LargeDocumentCharacterThreshold)
-        {
-            Document.LineEnding = EditorDocument.DetectLineEndings(PlainEditor.Document.Text);
-        }
-
         MarkDirty();
         ScheduleMarkdownPreview();
+    }
+
+    private void WatchPlainDocumentLineEndings()
+    {
+        if (_lineEndingDocument != null)
+            _lineEndingDocument.Changed -= OnPlainDocumentChanged;
+        _lineEndingDocument = PlainEditor?.Document;
+        if (_lineEndingDocument != null)
+            _lineEndingDocument.Changed += OnPlainDocumentChanged;
+    }
+
+    private void OnPlainDocumentChanged(object? sender, DocumentChangeEventArgs e)
+    {
+        if (_suppressDirty || PlainEditor is null)
+            return;
+        if (PlainEditor.Document.TextLength > LargeFileSupport.LargeDocumentCharacterThreshold)
+            return;
+        if (!EditAffectsLineEndings(PlainEditor.Document, e))
+            return;
+
+        Document.LineEnding = EditorDocument.DetectLineEndings(PlainEditor.Document.Text);
+    }
+
+    private static bool EditAffectsLineEndings(TextDocument document, DocumentChangeEventArgs change)
+    {
+        if (change.RemovalLength == 0 && change.InsertionLength == 0)
+            return false;
+        if (ContainsLineBreak(change.RemovedText) || ContainsLineBreak(change.InsertedText))
+            return true;
+
+        // An edit between CR and LF splits or joins the pair without containing a break.
+        var after = change.Offset + change.InsertionLength;
+        return change.Offset > 0
+            && after < document.TextLength
+            && document.GetCharAt(change.Offset - 1) == '\r'
+            && document.GetCharAt(after) == '\n';
+    }
+
+    private static bool ContainsLineBreak(ITextSource? text)
+    {
+        if (text is null)
+            return false;
+        var length = text.TextLength;
+        for (var i = 0; i < length; i++)
+        {
+            var c = text.GetCharAt(i);
+            if (c is '\n' or '\r')
+                return true;
+        }
+        return false;
     }
 
     private void OnRichTextChanged(object? sender, TextChangedEventArgs e)
@@ -648,11 +696,13 @@ public sealed class EditorTab : IDisposable
         PlainTextEditing.HandlePreviewKeyDown(PlainEditor, e, Document.LineEnding);
     }
 
-    private void OnPlainTextEntered(object? sender, TextCompositionEventArgs e)
+    private void OnPlainTextEntering(object? sender, TextCompositionEventArgs e)
     {
         if (PlainEditor is null)
             return;
 
+        // TextEntering runs before AvalonEdit inserts the character. Handling it
+        // here keeps the typed bracket from being inserted a second time.
         if (PlainTextEditing.HandleTextInput(PlainEditor, e))
             e.Handled = true;
     }
@@ -863,10 +913,13 @@ public sealed class EditorTab : IDisposable
         _fileMonitor.Dispose();
         if (PlainEditor is not null)
         {
+            if (_lineEndingDocument != null)
+                _lineEndingDocument.Changed -= OnPlainDocumentChanged;
+            _lineEndingDocument = null;
             PlainEditor.TextChanged -= OnPlainTextChanged;
             PlainEditor.TextArea.Caret.PositionChanged -= OnCaretMoved;
             PlainEditor.TextArea.PreviewKeyDown -= OnPlainPreviewKeyDown;
-            PlainEditor.TextArea.TextEntered -= OnPlainTextEntered;
+            PlainEditor.TextArea.TextEntering -= OnPlainTextEntering;
             if (LineHighlighter is not null)
                 PlainEditor.TextArea.TextView.BackgroundRenderers.Remove(LineHighlighter);
             if (InvisibleRenderer is not null)

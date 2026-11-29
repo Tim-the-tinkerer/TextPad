@@ -413,7 +413,15 @@ public partial class MainWindow : Window
 
         try
         {
-            OpenRecoveredEntry(entry.FilePath, entry.Content, entry.Format, entry.RtfDataBase64, entry.EncodingName);
+            OpenRecoveredEntry(
+                entry.FilePath,
+                entry.Content,
+                entry.Format,
+                entry.RtfDataBase64,
+                entry.EncodingName,
+                entry.LineEnding,
+                entry.LineEndingPolicy,
+                entry.SyntaxLanguageName);
             return true;
         }
         catch (Exception ex)
@@ -445,7 +453,15 @@ public partial class MainWindow : Window
         return result == MessageBoxResult.Yes;
     }
 
-    private void OpenRecoveredEntry(string? filePath, string content, string? format, string? rtfBase64, string? encodingName)
+    private void OpenRecoveredEntry(
+        string? filePath,
+        string content,
+        string? format,
+        string? rtfBase64,
+        string? encodingName,
+        string? lineEnding = null,
+        string? lineEndingPolicy = null,
+        string? syntaxLanguageName = null)
     {
         var doc = new EditorDocument { FilePath = filePath, IsDirty = true };
         if (Enum.TryParse<DocumentFormat>(format, out var parsed) && parsed == DocumentFormat.RichText && !string.IsNullOrEmpty(rtfBase64))
@@ -485,6 +501,13 @@ public partial class MainWindow : Window
 
         if (encoding is not null)
             doc.Encoding = encoding;
+        doc.LineEnding = Enum.TryParse<LineEndingKind>(lineEnding, out var ending)
+            ? ending
+            : EditorDocument.DetectLineEndings(content);
+        if (Enum.TryParse<LineEndingPolicy>(lineEndingPolicy, out var policy))
+            doc.LineEndingPolicy = policy;
+        if (Enum.TryParse<SyntaxLanguage>(syntaxLanguageName, out var language))
+            doc.SyntaxLanguage = language;
         AddTab(EditorTab.Create(doc, content));
     }
 
@@ -593,6 +616,9 @@ public partial class MainWindow : Window
             FilePath = tab.Document.FilePath,
             EncodingName = tab.Document.IsRichText ? "RTF" : DocumentEncoding.NameFor(tab.Document.Encoding),
             Format = tab.Document.Format,
+            LineEnding = tab.Document.LineEnding.ToString(),
+            LineEndingPolicy = tab.Document.LineEndingPolicy.ToString(),
+            SyntaxLanguageName = tab.Document.SyntaxLanguage.ToString(),
             RtfDataBase64 = tab.IsRichText && dirty ? Convert.ToBase64String(tab.GetRtfBytes()) : null
         });
     }
@@ -917,11 +943,27 @@ public partial class MainWindow : Window
 
         var options = GetActiveSearchOptions();
 
-        if (_findMatches.Count == 0 || !string.Equals(query, _lastFindQuery, StringComparison.Ordinal) || options != _lastFindOptions)
+        var needsRefresh = _findMatches.Count == 0
+            || !string.Equals(query, _lastFindQuery, StringComparison.Ordinal)
+            || options != _lastFindOptions;
+        if (needsRefresh)
             RefreshFindMatches(tab, query, options);
 
         if (_findMatches.Count == 0)
             return;
+
+        // Refresh already selected the first match. Advancing in the same call skips it.
+        if (needsRefresh)
+        {
+            if (backward && _findMatches.Count > 1)
+            {
+                _findMatchIndex = _findMatches.Count - 1;
+                SelectMatch(tab, _findMatches[_findMatchIndex]);
+                FindBar.SetMatchCount(_findMatchIndex + 1, _findMatches.Count);
+            }
+
+            return;
+        }
 
         if (backward)
         {
@@ -1273,7 +1315,10 @@ public partial class MainWindow : Window
                 snapshot.Content,
                 snapshot.Format.ToString(),
                 snapshot.RtfDataBase64,
-                snapshot.EncodingName);
+                snapshot.EncodingName,
+                snapshot.LineEnding,
+                snapshot.LineEndingPolicy,
+                snapshot.SyntaxLanguageName);
         }
         catch (Exception ex)
         {
@@ -1347,10 +1392,10 @@ public partial class MainWindow : Window
             return;
 
         var encodingChanged = dialog.SelectedEncoding is not null &&
-                              dialog.SelectedEncoding != tab.Document.Encoding;
+                              !DocumentEncoding.Same(dialog.SelectedEncoding, tab.Document.Encoding);
         var lineEndingChanged = dialog.SelectedLineEndingPolicy != tab.Document.LineEndingPolicy;
 
-        if (dialog.SelectedEncoding is not null)
+        if (encodingChanged && dialog.SelectedEncoding is not null)
             tab.Document.Encoding = dialog.SelectedEncoding;
         tab.Document.LineEndingPolicy = dialog.SelectedLineEndingPolicy;
 
@@ -1774,7 +1819,7 @@ public partial class MainWindow : Window
             return informational.Split('+')[0];
 
         var version = asm.GetName().Version;
-        return version is null ? "1.5.13" : $"{version.Major}.{version.Minor}.{version.Build}";
+        return version is null ? "1.5.14" : $"{version.Major}.{version.Minor}.{version.Build}";
     }
 
     private ContextMenu CreateEditorContextMenu()

@@ -5,7 +5,11 @@ Platform release histories live with their applications:
 - [`macos/CHANGELOG.md`](macos/CHANGELOG.md)
 - [`windows/CHANGELOG.md`](windows/CHANGELOG.md)
 
-Current source version on both editions: **1.5.13**.
+Current source version on both editions: **1.5.14**.
+
+## 1.5.14 — 2026-11-29
+
+- Both editions no longer bundle Interlac or Interlac Unicode. The displayed line ending is recalculated when an edit changes a line break, and an ordinary keystroke does not rescan the document. Find, replace, recovery, and file watching were corrected on both editions. See the platform changelogs.
 
 ## 1.5.13 — 2026-10-05
 

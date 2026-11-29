@@ -49,7 +49,7 @@ public static class RichTextHelper
     /// <summary>
     /// WPF's RTF reader often falls back to Times New Roman for named faces
     /// in the font table (especially <c>\fnil</c> entries). Re-apply those
-    /// names when the document asked for a real family such as Interlac Unicode.
+    /// names when the document asked for a real family.
     /// </summary>
     private static void RestoreNamedFontsFromRtf(FlowDocument document, byte[] rtf)
     {
@@ -572,6 +572,9 @@ public static class RichTextHelper
 
     private static TextPointer? GetPointerAtOffset(TextPointer start, int offset)
     {
+        if (offset <= 0)
+            return start;
+
         var current = start;
         var remaining = offset;
 
@@ -580,23 +583,42 @@ public static class RichTextHelper
             if (current.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text)
             {
                 var run = current.GetTextInRun(LogicalDirection.Forward);
-                if (run.Length <= remaining)
+                if (run.Length == 0)
                 {
-                    remaining -= run.Length;
-                    current = current.GetPositionAtOffset(run.Length, LogicalDirection.Forward);
+                    current = Advance(current);
+                    continue;
                 }
-                else
-                {
+
+                if (run.Length > remaining)
                     return current.GetPositionAtOffset(remaining, LogicalDirection.Forward);
-                }
+
+                remaining -= run.Length;
+                current = current.GetPositionAtOffset(run.Length, LogicalDirection.Forward) ?? Advance(current);
             }
             else
             {
-                current = current.GetNextContextPosition(LogicalDirection.Forward);
+                var next = current.GetNextContextPosition(LogicalDirection.Forward);
+                if (next == null || next.CompareTo(current) <= 0)
+                    break;
+
+                // TextRange.Text counts a paragraph break as "\r\n". Skipping the gap
+                // drops find, replace, and go-to-line into the middle of the next paragraph.
+                var gapLength = new TextRange(current, next).Text.Length;
+                if (gapLength >= remaining)
+                    return next;
+
+                remaining -= gapLength;
+                current = next;
             }
         }
 
         return current ?? start;
+    }
+
+    private static TextPointer? Advance(TextPointer current)
+    {
+        var next = current.GetNextContextPosition(LogicalDirection.Forward);
+        return next != null && next.CompareTo(current) > 0 ? next : null;
     }
 
     private static void NormalizeExportColors(RichTextBox editor, EditorTheme exportTheme)

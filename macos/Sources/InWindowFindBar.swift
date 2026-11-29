@@ -38,6 +38,7 @@ final class InWindowFindBar: NSView {
         findField.sendsWholeSearchString = true
         findField.target = self
         findField.action = #selector(findFieldChanged)
+        findField.delegate = self
         findField.focusRingType = .none
 
         prevButton.bezelStyle = .accessoryBar
@@ -158,5 +159,21 @@ final class InWindowFindBar: NSView {
 
     private func performSearch(forward: Bool) {
         delegate?.findBar(self, didSearch: findField.stringValue, options: searchOptions, forward: forward)
+    }
+}
+
+extension InWindowFindBar: NSSearchFieldDelegate {
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:))
+            || commandSelector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) {
+            let backward = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+            performSearch(forward: !backward)
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            closeBar()
+            return true
+        }
+        return false
     }
 }

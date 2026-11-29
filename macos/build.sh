@@ -108,10 +108,19 @@ if [ -f "$RESOURCE_DIR/Help.md" ]; then
   chmod 644 "$APP_DIR/Contents/Resources/Help.md"
 fi
 
+# Copy bundled fonts only when the source folder contains font files.
+# An empty Fonts directory is not created in the app.
+rm -rf "$APP_DIR/Contents/Resources/Fonts"
 if [ -d "$RESOURCE_DIR/Fonts" ]; then
-  mkdir -p "$APP_DIR/Contents/Resources/Fonts"
-  find "$RESOURCE_DIR/Fonts" -maxdepth 1 \( -name '*.ttf' -o -name '*.otf' \) -exec cp {} "$APP_DIR/Contents/Resources/Fonts/" \;
-  chmod 644 "$APP_DIR/Contents/Resources/Fonts/"* 2>/dev/null || true
+  font_files=()
+  while IFS= read -r -d '' font_file; do
+    font_files+=("$font_file")
+  done < <(find "$RESOURCE_DIR/Fonts" -maxdepth 1 \( -name '*.ttf' -o -name '*.otf' \) -print0)
+  if [ ${#font_files[@]} -gt 0 ]; then
+    mkdir -p "$APP_DIR/Contents/Resources/Fonts"
+    cp "${font_files[@]}" "$APP_DIR/Contents/Resources/Fonts/"
+    chmod 644 "$APP_DIR/Contents/Resources/Fonts/"*
+  fi
 fi
 
 chmod a+rX "$APP_DIR/Contents/Resources"

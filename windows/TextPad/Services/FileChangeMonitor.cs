@@ -75,8 +75,20 @@ public sealed class FileChangeMonitor : IDisposable
     private void NotifyIfNotSuppressed()
     {
         if (DateTime.UtcNow < _suppressUntilUtc)
-            return;
+        {
+            // A real change during the pause after Save must still be checked.
+            // Dropping it leaves the watch silent until the next write.
+            if (_debounceTimer is null)
+                return;
 
+            var delay = _suppressUntilUtc - DateTime.UtcNow + TimeSpan.FromMilliseconds(50);
+            _debounceTimer.Interval = delay > DebounceInterval ? delay : DebounceInterval;
+            _debounceTimer.Start();
+            return;
+        }
+
+        if (_debounceTimer is not null)
+            _debounceTimer.Interval = DebounceInterval;
         _onChanged?.Invoke();
     }
 

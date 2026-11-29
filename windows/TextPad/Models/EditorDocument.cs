@@ -45,6 +45,12 @@ public sealed class EditorDocument
         LastKnownDiskWriteTimeUtc is not null &&
         !File.Exists(FilePath);
 
+    public void EnsureDiskBaseline()
+    {
+        if (LastKnownDiskWriteTimeUtc is null)
+            NoteSavedToDisk();
+    }
+
     public void NoteSavedToDisk()
     {
         if (!string.IsNullOrEmpty(FilePath) && File.Exists(FilePath))

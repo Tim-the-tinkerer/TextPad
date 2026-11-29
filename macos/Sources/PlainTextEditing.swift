@@ -1,6 +1,39 @@
 import AppKit
 
+enum TextViewEdits {
+    /// A direct change to the text storage does not mark the document dirty and cannot be undone.
+    static func replaceMatches(in textView: NSTextView, matches: [NSRange], with replacement: String) {
+        guard let storage = textView.textStorage, !matches.isEmpty else { return }
+        PlainTextEditing.isProgrammaticEdit = true
+        defer { PlainTextEditing.isProgrammaticEdit = false }
+        textView.undoManager?.beginUndoGrouping()
+        storage.beginEditing()
+        for range in matches.reversed() {
+            if textView.shouldChangeText(in: range, replacementString: replacement) {
+                storage.replaceCharacters(in: range, with: replacement)
+            }
+        }
+        storage.endEditing()
+        textView.undoManager?.endUndoGrouping()
+        textView.didChangeText()
+    }
+
+    static func changeAttributes(in textView: NSTextView, range: NSRange, _ body: (NSTextStorage) -> Void) {
+        guard let storage = textView.textStorage, range.length > 0 else { return }
+        guard textView.shouldChangeText(in: range, replacementString: nil) else { return }
+        textView.undoManager?.beginUndoGrouping()
+        storage.beginEditing()
+        body(storage)
+        storage.endEditing()
+        textView.undoManager?.endUndoGrouping()
+        textView.didChangeText()
+    }
+}
+
 enum PlainTextEditing {
+    /// Set while Replace All is asking permission to edit, so a one-character replacement is not paired.
+    static var isProgrammaticEdit = false
+
     private static let pairs: [Character: Character] = [
         "(": ")",
         "[": "]",
@@ -186,11 +219,7 @@ enum PlainTextEditing {
             index = NSMaxRange(paraRange)
         }
 
-        guard !removeRanges.isEmpty, let storage = textView.textStorage else { return }
-        storage.beginEditing()
-        for removeRange in removeRanges.reversed() {
-            storage.replaceCharacters(in: removeRange, with: "")
-        }
-        storage.endEditing()
+        guard !removeRanges.isEmpty else { return }
+        TextViewEdits.replaceMatches(in: textView, matches: removeRanges, with: "")
     }
 }

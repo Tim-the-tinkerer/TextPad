@@ -19,6 +19,8 @@ public partial class FindBar : UserControl
     {
         InitializeComponent();
         SearchBox.TextChanged += (_, _) => SearchChanged?.Invoke(this, SearchBox.Text);
+        CaseToggle.Checked += (_, _) => SearchChanged?.Invoke(this, SearchBox.Text);
+        CaseToggle.Unchecked += (_, _) => SearchChanged?.Invoke(this, SearchBox.Text);
     }
 
     public void Show(string? initialQuery = null)

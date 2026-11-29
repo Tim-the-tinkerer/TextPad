@@ -17,7 +17,6 @@ This table records intended support, not shared implementation. A checked featur
 | PDF and HTML export | ✓ | ✓ | Different rendering stacks. A plain-text HTML page is written through unchanged. A Markdown note is rendered when that is the syntax language. Windows HTML export adds a UTF-8 BOM; macOS does not. |
 | Export as Markdown | ✓ | ✓ | Plain text becomes Markdown that shows the same words and line breaks. A Markdown note is written as typed. Rich text becomes emphasis, strike, underline, lists, links, and tables. |
 | Markdown preview | ✓ | ✓ | Per tab, off until opened, follows the editor theme. Unavailable above 500,000 characters. |
-| Bundled Interlac fonts | ✓ | ✓ | Registered privately by each app |
 | Autosave recovery | ✓ | ✓ | Snapshots are capped for large documents |
 | External-change monitoring | ✓ | ✓ | |
 | RTFD packages | — | — | Explicitly unsupported |

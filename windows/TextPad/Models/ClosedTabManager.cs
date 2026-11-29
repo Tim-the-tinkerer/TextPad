@@ -6,6 +6,9 @@ public sealed class ClosedTabSnapshot
     public string? FilePath { get; init; }
     public string EncodingName { get; init; } = "UTF-8";
     public DocumentFormat Format { get; init; } = DocumentFormat.PlainText;
+    public string? LineEnding { get; init; }
+    public string? LineEndingPolicy { get; init; }
+    public string? SyntaxLanguageName { get; init; }
     public string? RtfDataBase64 { get; init; }
 }
 

@@ -20,6 +20,12 @@ final class DocumentWindowController: NSWindowController, EditorViewControllerDe
         return editors[currentIndex]
     }
 
+    func applyPreferencesToAllEditors() {
+        for editor in editors {
+            editor.applyPreferences()
+        }
+    }
+
     init() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 650),

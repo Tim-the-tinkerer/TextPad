@@ -13,8 +13,8 @@ enum RichTextFormatting {
         textView.isAutomaticDashSubstitutionEnabled = richText
 
         // Never assign textView.font on a rich-text view that already has
-        // content. NSTextView.font replaces every run — including named RTF
-        // fonts such as Interlac Unicode — even when the selection is empty.
+        // content. NSTextView.font replaces every run — including fonts named
+        // in the RTF font table — even when the selection is empty.
         if richText, (textView.textStorage?.length ?? 0) == 0 {
             textView.typingAttributes = defaultTypingAttributes(theme: EditorPreferences.shared.effectiveTheme)
         }
@@ -25,6 +25,11 @@ enum RichTextFormatting {
             .font: NSFont.systemFont(ofSize: EditorPreferences.shared.fontSize),
             .foregroundColor: theme.text
         ]
+    }
+
+    /// Font only. A stored foreground color would bake the theme ink into the RTF.
+    static func storedAttributes() -> [NSAttributedString.Key: Any] {
+        [.font: NSFont.systemFont(ofSize: EditorPreferences.shared.fontSize)]
     }
 
     static func applyTheme(_ theme: EditorTheme, to textView: NSTextView) {
@@ -334,13 +339,13 @@ enum RichTextFormatting {
         }
 
         if range.length > 0 {
-            storage.beginEditing()
-            if enable {
-                storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
-            } else {
-                storage.removeAttribute(.strikethroughStyle, range: range)
+            TextViewEdits.changeAttributes(in: textView, range: range) { storage in
+                if enable {
+                    storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+                } else {
+                    storage.removeAttribute(.strikethroughStyle, range: range)
+                }
             }
-            storage.endEditing()
         }
 
         var attrs = textView.typingAttributes
@@ -358,28 +363,23 @@ enum RichTextFormatting {
 
     static func applyTextColor(_ color: NSColor, in textView: NSTextView) {
         let range = textView.selectedRange()
-        guard let storage = textView.textStorage else { return }
-
         if range.length > 0 {
-            storage.beginEditing()
-            storage.addAttribute(.foregroundColor, value: color, range: range)
-            storage.endEditing()
+            TextViewEdits.changeAttributes(in: textView, range: range) { storage in
+                storage.addAttribute(.foregroundColor, value: color, range: range)
+            }
         }
 
         var attrs = textView.typingAttributes
         attrs[.foregroundColor] = color
         textView.typingAttributes = attrs
-        textView.textColor = color
     }
 
     static func applyHighlightColor(_ color: NSColor, in textView: NSTextView) {
         let range = textView.selectedRange()
-        guard let storage = textView.textStorage else { return }
-
         if range.length > 0 {
-            storage.beginEditing()
-            storage.addAttribute(.backgroundColor, value: color, range: range)
-            storage.endEditing()
+            TextViewEdits.changeAttributes(in: textView, range: range) { storage in
+                storage.addAttribute(.backgroundColor, value: color, range: range)
+            }
         }
 
         var attrs = textView.typingAttributes
@@ -602,6 +602,9 @@ extension RichTextFormatting {
         var paraIndex = range.location
         let end = NSMaxRange(range)
 
+        let allowed = textView.shouldChangeText(in: range, replacementString: nil)
+        guard allowed else { return }
+        textView.undoManager?.beginUndoGrouping()
         storage.beginEditing()
         while paraIndex < end {
             let paraRange = string.paragraphRange(for: NSRange(location: paraIndex, length: 0))
@@ -616,6 +619,8 @@ extension RichTextFormatting {
             if paraRange.length == 0 { break }
         }
         storage.endEditing()
+        textView.undoManager?.endUndoGrouping()
+        textView.didChangeText()
 
         if let typingStyle {
             updateTypingParagraphStyle(in: textView) { para in

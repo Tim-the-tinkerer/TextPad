@@ -167,6 +167,9 @@ public static class PlainTextEditing
         {
             if (ch == close)
             {
+                if (!area.Selection.IsEmpty)
+                    return false;
+
                 if (offset < doc.TextLength && doc.GetCharAt(offset) == close)
                 {
                     area.Caret.Offset = offset + 1;

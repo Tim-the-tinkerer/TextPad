@@ -21,7 +21,12 @@ final class FileChangeMonitor {
             queue: .main
         )
         source.setEventHandler { [weak self] in
-            self?.scheduleNotify()
+            guard let self else { return }
+            let flags = source.data
+            if flags.contains(.delete) || flags.contains(.rename) {
+                self.reopenWatch()
+            }
+            self.scheduleNotify()
         }
         source.setCancelHandler {
             close(descriptor)
@@ -47,20 +52,34 @@ final class FileChangeMonitor {
         stop()
     }
 
-    private func scheduleNotify() {
-        if let suppressUntil, Date() < suppressUntil {
-            return
-        }
+    private func reopenWatch() {
+        guard let url = watchedURL, let onChange else { return }
+        source?.cancel()
+        source = nil
+        watch(url: url, onChange: onChange)
+    }
 
+    private func scheduleNotify() {
         debounceWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             if let suppressUntil = self.suppressUntil, Date() < suppressUntil {
+                let delay = max(suppressUntil.timeIntervalSinceNow, 0.05) + 0.05
+                self.scheduleNotify(after: delay)
                 return
             }
             self.onChange?()
         }
         debounceWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    private func scheduleNotify(after delay: TimeInterval) {
+        debounceWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.scheduleNotify()
+        }
+        debounceWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 }

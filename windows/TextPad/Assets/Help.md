@@ -2,7 +2,7 @@
 
 TextPad is a lightweight **64-bit** text editor for Windows. It handles everyday plain-text and rich-text editing, syntax highlighting, large files, and multi-tab workflows.
 
-**Version 1.5.13**
+**Version 1.5.14**
 
 ---
 
@@ -45,7 +45,7 @@ Only one TextPad window runs at a time. Opening TextPad again (or double-clickin
 
 ### Character encodings
 
-Plain-text documents support UTF-8, UTF-8 with BOM, UTF-16 LE/BE, ASCII, ISO Latin-1, and Windows Latin-1 (CP-1252). Use **Open with Encoding** when automatic detection is wrong, or **Document Encoding** to change the encoding of an open file (you may be prompted to reload).
+Plain-text documents support UTF-8, UTF-8 with BOM, UTF-16 LE/BE with or without a byte-order mark, ASCII, ISO Latin-1, and Windows Latin-1 (CP-1252). Use **Open with Encoding** when automatic detection is wrong, or **Document Encoding** to change the encoding of an open file (you may be prompted to reload).
 
 ### Line endings
 
@@ -132,7 +132,7 @@ Open via **View → Preferences**.
 | Setting | Description |
 |---------|-------------|
 | Theme | Light, Dark, Solarized, Sepia, or follow Windows (System) |
-| Font | Editor font family (plain text). Includes bundled Interlac and Interlac Unicode. |
+| Font | Editor font family (plain text). |
 | Font size | 8–72 pt |
 | Tab width | Spaces per tab when converting tabs |
 | Line endings on save | Preserve, LF, or CRLF |

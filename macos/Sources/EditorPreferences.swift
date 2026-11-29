@@ -179,7 +179,7 @@ final class EditorPreferences {
     private let defaults = UserDefaults.standard
 
     var fontName: String {
-        get { defaults.string(forKey: "fontName") ?? "Menlo" }
+        get { BundledFonts.editorFontName(defaults.string(forKey: "fontName")) }
         set { defaults.set(newValue, forKey: "fontName"); notifyChange() }
     }
 

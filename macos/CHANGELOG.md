@@ -1,5 +1,19 @@
 # TextPad (macOS) Changelog
 
+## 1.5.14 — 2026-11-29
+
+### Removed
+- Bundled **Interlac** and **Interlac Unicode** fonts. They no longer appear in Preferences. A saved choice of either face returns to Menlo.
+
+### Fixed
+- The status-bar line ending and Return follow the text after an edit that inserts, removes, or splits a line break. Typing an ordinary character does not rescan the document. Undo and Redo update the line ending as well.
+- Syntax highlighting follows the edited text, and a normal edit no longer recolours through the end of the file unless it sits in an open string or comment. Replace All honors Whole Word.
+- Replace All, Shift-Tab, and rich-text formatting mark the document edited and can be undone. Text Color changes the selection only. Making a note rich text does not store the theme color in the file.
+- Replace changes the match that is already selected.
+- A file that another program changes, replaces, or removes is noticed, including after reopen or recovery. Saving a plain-text file keeps a syntax language you chose when the file name does not imply another one.
+- Recovery keeps the syntax language and the document’s line-ending policy.
+- With Theme set to System, every open tab follows the appearance. In the find bar, Return finds the next match, Shift-Return the previous, and Esc closes it.
+
 ## 1.5.13 — 2026-10-05
 
 ### Fixed

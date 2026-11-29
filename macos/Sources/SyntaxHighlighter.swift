@@ -303,7 +303,7 @@ final class SyntaxHighlighter {
         let safeEdited = clampRange(editedRange, to: length)
         var range = nsText.lineRange(for: safeEdited)
         range = expandedLineRange(around: range, paddingLines: Self.linePadding)
-        range = expandForUnclosedLiterals(startingAt: range.location, in: nsText)
+        range = expandForUnclosedLiterals(around: range, in: nsText)
         return clampRange(range, to: length)
     }
 
@@ -331,31 +331,78 @@ final class SyntaxHighlighter {
         return clampRange(result, to: length)
     }
 
-    private func expandForUnclosedLiterals(startingAt location: Int, in text: NSString) -> NSRange {
-        let scanStart = max(0, location - 10_000)
-        let prefix = text.substring(with: NSRange(location: scanStart, length: location - scanStart))
-        var start = location
+    private func expandForUnclosedLiterals(around range: NSRange, in text: NSString) -> NSRange {
+        let length = text.length
+        var start = range.location
+        var end = min(length, NSMaxRange(range))
 
-        if let blockStart = prefix.range(of: "/*", options: .backwards) {
-            let tail = prefix[blockStart.upperBound...]
+        let scanStart = max(0, start - 10_000)
+        let prefixLength = start - scanStart
+        if prefixLength > 0 {
+            let prefix = text.substring(with: NSRange(location: scanStart, length: prefixLength))
+            if let opener = earliestUnclosedLiteral(in: prefix) {
+                start = scanStart + opener
+                // The open literal was colored through the end of the buffer. This edit may close it.
+                return NSRange(location: start, length: max(0, length - start))
+            }
+        }
+
+        let windowLength = max(0, end - start)
+        if windowLength > 0 {
+            let window = text.substring(with: NSRange(location: start, length: windowLength))
+            if let opener = earliestUnclosedLiteral(in: window) {
+                let absolute = start + opener
+                let tail = text.substring(with: NSRange(location: absolute, length: length - absolute))
+                end = min(length, absolute + literalEndOffset(in: tail))
+            }
+        }
+
+        return NSRange(location: start, length: max(0, end - start))
+    }
+
+    private func earliestUnclosedLiteral(in text: String) -> Int? {
+        var earliest: Int?
+        if let blockStart = text.range(of: "/*", options: .backwards) {
+            let tail = text[blockStart.upperBound...]
             if tail.range(of: "*/") == nil {
-                start = scanStart + prefix.distance(from: prefix.startIndex, to: blockStart.lowerBound)
+                earliest = text.distance(from: text.startIndex, to: blockStart.lowerBound)
             }
         }
 
         for opener in ["\"\"\"", "'''", "\"", "'"] {
-            if let stringStart = prefix.range(of: opener, options: .backwards) {
-                let index = prefix.distance(from: prefix.startIndex, to: stringStart.lowerBound)
-                let candidate = scanStart + index
-                let tail = prefix[stringStart.lowerBound...]
+            if let stringStart = text.range(of: opener, options: .backwards) {
+                let tail = text[stringStart.lowerBound...]
                 if !isClosedLiteral(opener: opener, in: tail) {
-                    start = min(start, candidate)
+                    let index = text.distance(from: text.startIndex, to: stringStart.lowerBound)
+                    earliest = min(earliest ?? index, index)
                 }
             }
         }
+        return earliest
+    }
 
-        let length = text.length
-        return NSRange(location: start, length: max(0, length - start))
+    private func literalEndOffset(in tail: String) -> Int {
+        if tail.hasPrefix("/*") {
+            let body = tail.index(tail.startIndex, offsetBy: 2)
+            if body < tail.endIndex, let close = tail.range(of: "*/", range: body..<tail.endIndex) {
+                return tail.distance(from: tail.startIndex, to: close.upperBound)
+            }
+            return tail.distance(from: tail.startIndex, to: tail.endIndex)
+        }
+
+        for opener in ["\"\"\"", "'''", "\"", "'"] where tail.hasPrefix(opener) {
+            var search = tail.index(tail.startIndex, offsetBy: opener.count)
+            while search < tail.endIndex, let found = tail.range(of: opener, range: search..<tail.endIndex) {
+                let escaped = found.lowerBound > tail.startIndex && tail[tail.index(before: found.lowerBound)] == "\\"
+                if !escaped {
+                    return tail.distance(from: tail.startIndex, to: found.upperBound)
+                }
+                search = found.upperBound
+            }
+            return tail.distance(from: tail.startIndex, to: tail.endIndex)
+        }
+
+        return tail.distance(from: tail.startIndex, to: tail.endIndex)
     }
 
     private func isClosedLiteral(opener: String, in tail: Substring) -> Bool {

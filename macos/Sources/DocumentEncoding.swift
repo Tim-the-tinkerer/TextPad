@@ -104,26 +104,25 @@ enum LineEnding: String, CaseIterable {
         return line
     }
 
-    static func editMayAffectLineEndings(editedRange: NSRange, delta: Int, in text: NSString) -> Bool {
-        guard delta != 0 else { return false }
+    /// The text view reports this before the edit, while `text` is still the old contents.
+    /// A normal character does not change the detected ending. A break does, and so does
+    /// an edit that splits or joins a CR+LF pair without itself containing a break.
+    static func editMayAffectLineEndings(in text: NSString, replacedRange: NSRange, replacement: String) -> Bool {
+        guard replacedRange.location != NSNotFound else { return false }
         let length = text.length
-        guard length > 0 else { return delta > 0 }
+        let location = max(0, min(replacedRange.location, length))
+        let removedLength = max(0, min(replacedRange.length, length - location))
 
-        let safeRange = NSRange(
-            location: max(0, min(editedRange.location, length)),
-            length: max(0, min(editedRange.length, length - max(0, min(editedRange.location, length))))
-        )
-
-        if delta > 0 {
-            let insertedLength = min(delta, length - safeRange.location)
-            guard insertedLength > 0 else { return false }
-            let inserted = text.substring(with: NSRange(location: safeRange.location, length: insertedLength))
-            return inserted.rangeOfCharacter(from: .newlines) != nil
+        if removedLength > 0 {
+            let removed = text.substring(with: NSRange(location: location, length: removedLength))
+            if removed.rangeOfCharacter(from: .newlines) != nil { return true }
         }
+        if replacement.rangeOfCharacter(from: .newlines) != nil { return true }
 
-        // Deletions can remove a newline; rescan only the affected line neighborhood.
-        let neighborhood = text.lineRange(for: safeRange)
-        return text.rangeOfCharacter(from: .newlines, options: [], range: neighborhood).location != NSNotFound
+        let before: unichar = location > 0 ? text.character(at: location - 1) : 0
+        let afterIndex = location + removedLength
+        let after: unichar = afterIndex < length ? text.character(at: afterIndex) : 0
+        return before == 0x0D && after == 0x0A
     }
 
     static func normalize(_ text: String, to ending: LineEnding) -> String {

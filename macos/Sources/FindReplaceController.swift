@@ -115,7 +115,7 @@ final class FindReplaceController: NSWindowController {
         return options
     }
 
-    private func findRange(forward: Bool) -> NSRange? {
+    private func findRange(forward: Bool, from explicitStart: Int? = nil) -> NSRange? {
         guard let textView = targetTextView else { return nil }
         let searchText = findField.stringValue
         guard !searchText.isEmpty else { return nil }
@@ -123,7 +123,9 @@ final class FindReplaceController: NSWindowController {
         let content = textView.string as NSString
         guard content.length > 0 else { return nil }
         let start: Int
-        if forward {
+        if let explicitStart {
+            start = min(max(0, explicitStart), forward ? content.length : content.length - 1)
+        } else if forward {
             start = min(textView.selectedRange().location + textView.selectedRange().length, content.length)
         } else {
             start = min(max(0, textView.selectedRange().location - 1), content.length - 1)
@@ -213,7 +215,10 @@ final class FindReplaceController: NSWindowController {
         let searchText = findField.stringValue
         guard !searchText.isEmpty else { return }
 
-        if let range = findRange(forward: true), range.location == selected.location, range.length == selected.length || selected.length == 0 {
+        if selected.length > 0,
+           let range = findRange(forward: true, from: selected.location),
+           range.location == selected.location,
+           range.length == selected.length {
             textView.insertText(replaceField.stringValue, replacementRange: range)
             findNext()
         } else if let range = findRange(forward: true) {
@@ -222,7 +227,7 @@ final class FindReplaceController: NSWindowController {
     }
 
     @objc private func replaceAll() {
-        guard let textView = targetTextView, let storage = textView.textStorage else { return }
+        guard let textView = targetTextView else { return }
         let searchText = findField.stringValue
         let replaceText = replaceField.stringValue
         guard !searchText.isEmpty else { return }
@@ -230,14 +235,18 @@ final class FindReplaceController: NSWindowController {
         var count = 0
         let content = textView.string as NSString
 
-        if regexCheckbox.state == .on, let regex = try? NSRegularExpression(pattern: searchText, options: caseSensitiveCheckbox.state == .off ? .caseInsensitive : []) {
-            let matches = regex.matches(in: content as String, range: NSRange(location: 0, length: content.length)).reversed()
-            storage.beginEditing()
-            for match in matches {
-                storage.replaceCharacters(in: match.range, with: replaceText)
-                count += 1
+        let regexOptions: NSRegularExpression.Options = caseSensitiveCheckbox.state == .off ? .caseInsensitive : []
+        if regexCheckbox.state == .on, let regex = try? NSRegularExpression(pattern: searchText, options: regexOptions) {
+            let matches = regex.matches(in: content as String, range: NSRange(location: 0, length: content.length)).map(\.range)
+            TextViewEdits.replaceMatches(in: textView, matches: matches, with: replaceText)
+            count = matches.count
+        } else if wholeWordCheckbox.state == .on {
+            let pattern = "\\b" + NSRegularExpression.escapedPattern(for: searchText) + "\\b"
+            if let regex = try? NSRegularExpression(pattern: pattern, options: regexOptions) {
+                let matches = regex.matches(in: content as String, range: NSRange(location: 0, length: content.length)).map(\.range)
+                TextViewEdits.replaceMatches(in: textView, matches: matches, with: replaceText)
+                count = matches.count
             }
-            storage.endEditing()
         } else {
             let options = searchOptions()
             var matches: [NSRange] = []
@@ -250,11 +259,7 @@ final class FindReplaceController: NSWindowController {
                 if searchRange.length <= 0 { break }
             }
 
-            storage.beginEditing()
-            for range in matches.reversed() {
-                storage.replaceCharacters(in: range, with: replaceText)
-            }
-            storage.endEditing()
+            TextViewEdits.replaceMatches(in: textView, matches: matches, with: replaceText)
             count = matches.count
         }
 

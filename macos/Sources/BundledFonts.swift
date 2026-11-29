@@ -2,7 +2,13 @@ import AppKit
 import CoreText
 
 enum BundledFonts {
-    static let familyNames = ["Interlac", "Interlac Unicode"]
+    static let familyNames: [String] = []
+    static let retiredFamilyNames: Set<String> = ["Interlac", "Interlac Unicode"]
+
+    static func editorFontName(_ stored: String?) -> String {
+        let name = (stored?.isEmpty == false) ? stored! : "Menlo"
+        return retiredFamilyNames.contains(name) ? "Menlo" : name
+    }
 
     static func register() {
         for url in fontURLs() {

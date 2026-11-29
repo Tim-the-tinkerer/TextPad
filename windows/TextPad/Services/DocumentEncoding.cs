@@ -16,6 +16,8 @@ public static class DocumentEncoding
             (new UTF8Encoding(true, true), "UTF-8 with BOM"),
             (new UnicodeEncoding(false, true, true), "UTF-16 LE"),
             (new UnicodeEncoding(true, true, true), "UTF-16 BE"),
+            (new UnicodeEncoding(false, false, true), "UTF-16 LE without BOM"),
+            (new UnicodeEncoding(true, false, true), "UTF-16 BE without BOM"),
             (Encoding.GetEncoding(20127, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback), "ASCII"),
             (Encoding.GetEncoding(28591, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback), "ISO Latin-1"),
             (Encoding.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback), "Windows Latin-1"),
@@ -130,12 +132,15 @@ public static class DocumentEncoding
         }
     }
 
+    public static bool Same(Encoding a, Encoding b) => EncodingEquals(a, b);
+
     private static bool EncodingEquals(Encoding a, Encoding b)
     {
         if (a.CodePage != b.CodePage)
             return false;
-        if (a is UTF8Encoding ua && b is UTF8Encoding ub)
-            return ua.GetPreamble().Length == ub.GetPreamble().Length;
+        // UTF-8 and UTF-16 use one code page for both BOM and BOM-less encoders.
+        if (a is UTF8Encoding or UnicodeEncoding)
+            return a.GetPreamble().Length == b.GetPreamble().Length;
         return true;
     }
 }

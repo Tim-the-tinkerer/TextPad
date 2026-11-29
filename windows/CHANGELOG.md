@@ -1,5 +1,17 @@
 # TextPad (Windows) Changelog
 
+## 1.5.14 — 2026-11-29
+
+### Removed
+- Bundled **Interlac** and **Interlac Unicode** fonts. They no longer appear in Preferences. A saved choice of either face returns to Consolas.
+
+### Fixed
+- The status-bar line ending and Return follow the text after an edit that inserts, removes, or splits a line break. Typing an ordinary character no longer scans the document.
+- Rich-text find, replace, and Go to Line land on the same characters the search uses. Typing a bracket or quote inserts the pair once, and a quote replaces a selection.
+- A UTF-16 file without a byte-order mark stays that way when the encoding is applied again. Recovery and Reopen Closed Tab keep the line ending, the line-ending policy, and the syntax language.
+- The first Find Next shows the first match. Match case in the find bar runs the search again. A regular expression that takes too long reports no matches instead of closing TextPad.
+- A change on disk during the pause after Save is still noticed, and a reopened file is watched for later changes.
+
 ## 1.5.13 — 2026-10-05
 
 ### Fixed
