@@ -80,16 +80,25 @@ Supports **Match case**, **Whole word**, and **Regular expression**. Use **Find 
 
 ---
 
-## Format menu (rich text)
+## Format menu
 
-Available when the document is rich text (RTF):
+**Bold** (Ctrl+B), **Italic** (Ctrl+I), **Underline** (Ctrl+U), and **Strikethrough** work on the open document.
 
-- **Bold** (Ctrl+B), **Italic** (Ctrl+I), **Underline** (Ctrl+U), Strikethrough
-- **Text Color** and **Highlight Color**
-- Alignment: Left, Center, Right, Justify
-- **Increase / Decrease Indent** (Ctrl+] / Ctrl+[)
-- **Make Rich Text** — Convert plain text to rich text
-- **Make Plain Text** — Strip formatting
+On a plain-text document, the command wraps the selection. With the caret in a word and nothing selected, it wraps that word. On a blank spot, it inserts a pair of markers and leaves the caret between them. Choosing the command again removes that wrapping. The document stays plain text, and Save keeps its encoding and line endings.
+
+- **Bold** wraps with `**`
+- **Italic** wraps with `*`
+- **Strikethrough** wraps with `~~`
+- **Underline** wraps with `<u>` and `</u>`
+
+A `*` that belongs to `**` stays with bold.
+
+On a rich-text document, these commands change the font style of the selection.
+
+**Text Color**, **Highlight Color**, alignment (Left, Center, Right, Justify), and **Increase / Decrease Indent** (Ctrl+] / Ctrl+[) format rich text. Using one of them on a plain-text document converts that document to rich text.
+
+- **Make Rich Text** converts plain text to rich text.
+- **Make Plain Text** removes formatting from a rich-text document.
 
 ---
 

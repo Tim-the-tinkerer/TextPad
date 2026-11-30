@@ -582,18 +582,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggleBoldface(_ sender: Any?) {
-        guard let tv = editorForFormatting()?.activeTextView else { return }
-        NSApp.sendAction(NSSelectorFromString("toggleBoldface:"), to: tv, from: sender)
+        guard let editor = activeWindow()?.currentEditor else { return }
+        if editor.document.isRichText {
+            NSApp.sendAction(NSSelectorFromString("toggleBoldface:"), to: editor.activeTextView, from: sender)
+        } else {
+            PlainTextMarkers.apply(.bold, in: editor.activeTextView)
+        }
     }
 
     @objc func toggleItalics(_ sender: Any?) {
-        guard let tv = editorForFormatting()?.activeTextView else { return }
-        NSApp.sendAction(NSSelectorFromString("toggleItalics:"), to: tv, from: sender)
+        guard let editor = activeWindow()?.currentEditor else { return }
+        if editor.document.isRichText {
+            NSApp.sendAction(NSSelectorFromString("toggleItalics:"), to: editor.activeTextView, from: sender)
+        } else {
+            PlainTextMarkers.apply(.italic, in: editor.activeTextView)
+        }
     }
 
     @objc func underline(_ sender: Any?) {
-        guard let tv = editorForFormatting()?.activeTextView else { return }
-        NSApp.sendAction(NSSelectorFromString("underline:"), to: tv, from: sender)
+        guard let editor = activeWindow()?.currentEditor else { return }
+        if editor.document.isRichText {
+            NSApp.sendAction(NSSelectorFromString("underline:"), to: editor.activeTextView, from: sender)
+        } else {
+            PlainTextMarkers.apply(.underline, in: editor.activeTextView)
+        }
     }
 
     @objc func showFonts(_ sender: Any?) {
@@ -613,8 +625,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func strikethrough(_ sender: Any?) {
-        guard let tv = editorForFormatting()?.activeTextView else { return }
-        RichTextFormatting.toggleStrikethrough(in: tv)
+        guard let editor = activeWindow()?.currentEditor else { return }
+        if editor.document.isRichText {
+            RichTextFormatting.toggleStrikethrough(in: editor.activeTextView)
+        } else {
+            PlainTextMarkers.apply(.strikethrough, in: editor.activeTextView)
+        }
     }
 
     @objc private func alignLeft(_ sender: Any?) {

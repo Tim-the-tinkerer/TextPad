@@ -14,6 +14,9 @@
 - Recovery keeps the syntax language and the document’s line-ending policy.
 - With Theme set to System, every open tab follows the appearance. In the find bar, Return finds the next match, Shift-Return the previous, and Esc closes it.
 
+### Changed
+- Bold, Italic, Underline, and Strikethrough on a plain-text document wrap the selection with `**`, `*`, `~~`, or `<u>…</u>` and leave the document plain text. The same command removes that wrapping. A rich-text document changes the font style of the selection.
+
 ## 1.5.13 — 2026-10-05
 
 ### Fixed

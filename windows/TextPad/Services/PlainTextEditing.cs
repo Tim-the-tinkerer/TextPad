@@ -197,4 +197,14 @@ public static class PlainTextEditing
 
         return false;
     }
+
+    public static void ToggleMarker(TextEditor editor, PlainTextMarkerStyle style)
+    {
+        var text = editor.Document.Text ?? string.Empty;
+        var edit = PlainTextMarkers.Edit(text, editor.SelectionStart, editor.SelectionLength, style);
+        editor.Document.Replace(edit.Start, edit.Length, edit.Replacement);
+        editor.Focus();
+        editor.Select(edit.SelectionStart, edit.SelectionLength);
+        editor.TextArea.Caret.BringCaretToView();
+    }
 }

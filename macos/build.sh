@@ -76,6 +76,7 @@ swiftc \
   "$SOURCE_DIR/DropReceivingView.swift" \
   "$SOURCE_DIR/RichTextFormatting.swift" \
   "$SOURCE_DIR/PlainTextEditing.swift" \
+  "$SOURCE_DIR/PlainTextMarkers.swift" \
   "$SOURCE_DIR/CurrentLineHighlightView.swift" \
   "$SOURCE_DIR/EditorViewController.swift" \
   "$SOURCE_DIR/SyntaxHighlighter.swift" \

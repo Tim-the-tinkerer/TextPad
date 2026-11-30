@@ -1545,33 +1545,34 @@ public partial class MainWindow : Window
         ConvertActiveTabToRichText(tab);
     }
 
-    private void Bold_Click(object sender, RoutedEventArgs e)
+    private void ToggleFormatting(PlainTextMarkerStyle style, Action<System.Windows.Controls.RichTextBox> richToggle)
     {
-        EnsureRichTextEditor();
-        if (ActiveTab?.RichEditor is { } editor)
-            RichTextCommands.ToggleBold(editor);
+        var tab = ActiveTab;
+        if (tab is null)
+            return;
+
+        if (tab.IsRichText)
+        {
+            if (tab.RichEditor is { } editor)
+                richToggle(editor);
+            return;
+        }
+
+        if (tab.PlainEditor is { } plain)
+            PlainTextEditing.ToggleMarker(plain, style);
     }
 
-    private void Italic_Click(object sender, RoutedEventArgs e)
-    {
-        EnsureRichTextEditor();
-        if (ActiveTab?.RichEditor is { } editor)
-            RichTextCommands.ToggleItalic(editor);
-    }
+    private void Bold_Click(object sender, RoutedEventArgs e) =>
+        ToggleFormatting(PlainTextMarkerStyle.Bold, RichTextCommands.ToggleBold);
 
-    private void Underline_Click(object sender, RoutedEventArgs e)
-    {
-        EnsureRichTextEditor();
-        if (ActiveTab?.RichEditor is { } editor)
-            RichTextCommands.ToggleUnderline(editor);
-    }
+    private void Italic_Click(object sender, RoutedEventArgs e) =>
+        ToggleFormatting(PlainTextMarkerStyle.Italic, RichTextCommands.ToggleItalic);
 
-    private void Strikethrough_Click(object sender, RoutedEventArgs e)
-    {
-        EnsureRichTextEditor();
-        if (ActiveTab?.RichEditor is { } editor)
-            RichTextCommands.ToggleStrikethrough(editor);
-    }
+    private void Underline_Click(object sender, RoutedEventArgs e) =>
+        ToggleFormatting(PlainTextMarkerStyle.Underline, RichTextCommands.ToggleUnderline);
+
+    private void Strikethrough_Click(object sender, RoutedEventArgs e) =>
+        ToggleFormatting(PlainTextMarkerStyle.Strikethrough, RichTextCommands.ToggleStrikethrough);
 
     private void TextColor_Click(object sender, RoutedEventArgs e)
     {

@@ -9,7 +9,7 @@ Current source version on both editions: **1.5.14**.
 
 ## 1.5.14 — 2026-11-29
 
-- Both editions no longer bundle Interlac or Interlac Unicode. The displayed line ending is recalculated when an edit changes a line break, and an ordinary keystroke does not rescan the document. Find, replace, recovery, and file watching were corrected on both editions. See the platform changelogs.
+- Both editions no longer bundle Interlac or Interlac Unicode. The displayed line ending is recalculated when an edit changes a line break, and an ordinary keystroke does not rescan the document. Find, replace, recovery, and file watching were corrected on both editions. Bold, Italic, Underline, and Strikethrough on a plain-text document insert markers and leave the document plain text. See the platform changelogs.
 
 ## 1.5.13 — 2026-10-05
 

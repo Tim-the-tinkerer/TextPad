@@ -12,6 +12,9 @@
 - The first Find Next shows the first match. Match case in the find bar runs the search again. A regular expression that takes too long reports no matches instead of closing TextPad.
 - A change on disk during the pause after Save is still noticed, and a reopened file is watched for later changes.
 
+### Changed
+- Bold, Italic, Underline, and Strikethrough on a plain-text document wrap the selection with `**`, `*`, `~~`, or `<u>…</u>` and leave the document plain text. The same command removes that wrapping. A rich-text document changes the font style of the selection.
+
 ## 1.5.13 — 2026-10-05
 
 ### Fixed

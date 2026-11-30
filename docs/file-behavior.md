@@ -11,6 +11,7 @@ The two TextPad editions do not share source code, but they should agree on thes
 - Preserve existing line endings unless the user explicitly selects LF or CRLF conversion.
 - Pressing Return inserts the document's current line ending. LF, CRLF, and CR each stay themselves. A mixed document inserts LF.
 - Offer an explicit **Open with Encoding** path when automatic detection is wrong.
+- Bold, Italic, Underline, and Strikethrough wrap the selection, or the word at the caret, and leave the document plain text. Bold uses `**`, italic uses `*`, strikethrough uses `~~`, and underline uses `<u>` and `</u>`. The same command removes that wrapping. Show Fonts, color, alignment, lists, and indent convert a plain-text document to rich text.
 
 ## Rich text
 
