@@ -5,7 +5,11 @@ Platform release histories live with their applications:
 - [`macos/CHANGELOG.md`](macos/CHANGELOG.md)
 - [`windows/CHANGELOG.md`](windows/CHANGELOG.md)
 
-Current source version on both editions: **1.5.14**.
+Current source version: macOS **1.5.15**, Windows **1.5.14**.
+
+## 1.5.15 — 2026-12-10
+
+- macOS Find opens a search field above the document. Typing selects the matching text and highlights the other matches. See [`macos/CHANGELOG.md`](macos/CHANGELOG.md).
 
 ## 1.5.14 — 2026-11-29
 

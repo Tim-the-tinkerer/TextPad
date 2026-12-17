@@ -2,7 +2,7 @@
 
 TextPad is a lightweight text editor for macOS. It handles everyday plain-text and rich-text editing, syntax highlighting, large files, and multi-tab workflows.
 
-**Version 1.5.14**
+**Version 1.5.15**
 
 ---
 
@@ -71,7 +71,7 @@ The status bar shows **LF**, **CRLF**, **CR**, or **Mixed** for plain-text files
 
 ### Find bar
 
-When visible, type to search. Use **Aa** for match case, **◀** / **▶** for previous/next match. Press **Return** for next, **⇧Return** for previous, **Esc** to close.
+**Find** (⌘F) opens a search field above the document. Type the text you want. TextPad selects the first match at or after the caret and highlights the other matches. Use **Aa** for match case, **◀** / **▶** for the previous or next match. Press **Return** for the next match, **⇧Return** for the previous, and **Esc** to close. A selection that stays on one line is placed in the field.
 
 ### Find and Replace dialog
 

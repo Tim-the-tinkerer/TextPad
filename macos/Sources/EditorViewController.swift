@@ -25,6 +25,12 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
     private let inWindowFindBar = InWindowFindBar()
     private var isFindBarVisible = false
     private let findBarHeight: CGFloat = 36
+    /// Caret where the current query started. Typing refines from here instead of
+    /// skipping the match that was just selected.
+    private var findAnchor = 0
+    private var isSelectingSearchMatch = false
+    private var highlightedFindRanges: [NSRange] = []
+    private let findHighlightLimit = 500
     private var fileChangeMonitor = FileChangeMonitor()
     private var autoSaveManager: AutoSaveManager!
     private var isPromptingForExternalChange = false
@@ -176,13 +182,14 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         let h = view.bounds.height
         guard w > 0, h > 22 else { return }
 
-        statusBar.frame = NSRect(x: 0, y: 0, width: w, height: 22)
-        let topInset = isFindBarVisible ? findBarHeight : 0
-        inWindowFindBar.frame = NSRect(x: 0, y: h - 22 - topInset, width: w, height: findBarHeight)
-        inWindowFindBar.isHidden = !isFindBarVisible
+        let statusHeight: CGFloat = 22
+        statusBar.frame = NSRect(x: 0, y: 0, width: w, height: statusHeight)
+        let findHeight: CGFloat = isFindBarVisible ? findBarHeight : 0
+        inWindowFindBar.frame = NSRect(x: 0, y: h - findHeight, width: w, height: findBarHeight)
+        inWindowFindBar.isHidden = findHeight == 0
 
-        let editorBottom = 22 + topInset
-        let editorHeight = h - editorBottom
+        let editorBottom = statusHeight
+        let editorHeight = max(0, h - statusHeight - findHeight)
         let showGutter = EditorPreferences.shared.showLineNumbers &&
             (textView.textStorage?.length ?? 0) <= LargeFileSupport.largeDocumentThreshold
         let previewWidth = isMarkdownPreviewVisible ? min(max(220, floor(w * 0.42)), max(0, w - 160)) : 0
@@ -378,6 +385,9 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         if isMarkdownPreviewVisible {
             refreshMarkdownPreview()
         }
+        if isFindBarVisible {
+            refreshSearchHighlights()
+        }
     }
 
     func toggleMarkdownPreview() {
@@ -538,6 +548,9 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         lineNumberGutter?.needsDisplay = true
         refreshCurrentLineHighlight()
         scheduleMarkdownPreview()
+        if isFindBarVisible {
+            refreshSearchHighlights()
+        }
     }
 
     private static func lineNumber(at location: Int, in text: NSString) -> Int {
@@ -545,6 +558,9 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        if isFindBarVisible, !isSelectingSearchMatch, view.window?.firstResponder === textView {
+            findAnchor = textView.selectedRange().location
+        }
         if document.isRichText {
             RichTextFormatting.syncTypingAttributes(EditorPreferences.shared.effectiveTheme, to: textView)
         }
@@ -666,17 +682,21 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
     var activeTextView: NSTextView { textView }
 
     func showFindBar() {
+        let selection = textView.selectedRange()
+        findAnchor = selection.location
         isFindBarVisible = true
         inWindowFindBar.applyTheme(EditorPreferences.shared.effectiveTheme)
-        let selection = textView.selectedRange()
+        layoutEditorSubviews()
+        inWindowFindBar.layoutSubtreeIfNeeded()
         let selected = (textView.string as NSString).substring(with: selection)
         let seed = selection.length > 0 && !TextSearch.containsLineBreak(selected) ? selected : inWindowFindBar.query
-        inWindowFindBar.prepare(with: seed)
-        layoutEditorSubviews()
+        inWindowFindBar.present(query: seed)
     }
 
     func hideFindBar() {
         isFindBarVisible = false
+        clearSearchHighlights()
+        inWindowFindBar.setStatus("")
         layoutEditorSubviews()
         view.window?.makeFirstResponder(textView)
     }
@@ -686,7 +706,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
             showFindBar()
             return
         }
-        performFind(query: inWindowFindBar.query, options: inWindowFindBar.searchOptions, forward: true)
+        performFind(query: inWindowFindBar.query, options: inWindowFindBar.searchOptions, forward: true, fromAnchor: false)
     }
 
     func findPrevious() {
@@ -694,33 +714,137 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
             showFindBar()
             return
         }
-        performFind(query: inWindowFindBar.query, options: inWindowFindBar.searchOptions, forward: false)
+        performFind(query: inWindowFindBar.query, options: inWindowFindBar.searchOptions, forward: false, fromAnchor: false)
     }
 
-    private func performFind(query: String, options: TextSearchOptions, forward: Bool) {
+    private func performFind(query: String, options: TextSearchOptions, forward: Bool, fromAnchor: Bool) {
         guard !query.isEmpty else {
+            clearSearchHighlights()
             inWindowFindBar.setStatus("")
             return
         }
 
         let content = textView.string as NSString
-        let start = forward
-            ? textView.selectedRange().location + textView.selectedRange().length
-            : max(0, textView.selectedRange().location - 1)
-
-        guard let range = TextSearch.find(query, in: content, from: start, forward: forward, options: options) else {
+        let ranges = TextSearch.matchRanges(query, in: content, options: options)
+        guard !ranges.isEmpty else {
+            clearSearchHighlights()
             inWindowFindBar.setStatus("Not found")
-            NSSound.beep()
+            if !fromAnchor { NSSound.beep() }
             return
         }
 
+        let index = searchMatchIndex(in: ranges, contentLength: content.length, forward: forward, fromAnchor: fromAnchor)
+        applySearchHighlights(ranges, around: index)
+        selectSearchMatch(ranges[index])
+        inWindowFindBar.setStatus("\(index + 1) of \(ranges.count)")
+    }
+
+    /// Keeps the marks in step with an edit. Does not move the caret.
+    private func refreshSearchHighlights() {
+        let query = inWindowFindBar.query
+        let options = inWindowFindBar.searchOptions
+        guard !query.isEmpty else {
+            clearSearchHighlights()
+            inWindowFindBar.setStatus("")
+            return
+        }
+        let content = textView.string as NSString
+        let ranges = TextSearch.matchRanges(query, in: content, options: options)
+        guard !ranges.isEmpty else {
+            clearSearchHighlights()
+            inWindowFindBar.setStatus("Not found")
+            return
+        }
+        let selection = textView.selectedRange()
+        let exact = ranges.firstIndex(where: { $0.location == selection.location && $0.length == selection.length })
+        let index = exact
+            ?? ranges.firstIndex(where: { NSMaxRange($0) > selection.location })
+            ?? 0
+        applySearchHighlights(ranges, around: index)
+        if exact != nil {
+            inWindowFindBar.setStatus("\(index + 1) of \(ranges.count)")
+        } else {
+            inWindowFindBar.setStatus("\(ranges.count) found")
+        }
+    }
+
+    private func searchMatchIndex(in ranges: [NSRange], contentLength: Int, forward: Bool, fromAnchor: Bool) -> Int {
+        if fromAnchor {
+            let anchor = min(max(0, findAnchor), contentLength)
+            return ranges.firstIndex(where: { NSMaxRange($0) > anchor }) ?? 0
+        }
+        let selection = textView.selectedRange()
+        if forward {
+            let after = min(selection.location + selection.length, contentLength)
+            return ranges.firstIndex(where: { $0.location >= after }) ?? 0
+        }
+        return ranges.lastIndex(where: { $0.location < selection.location }) ?? (ranges.count - 1)
+    }
+
+    private func selectSearchMatch(_ range: NSRange) {
+        let previous = view.window?.firstResponder
+        let typedRange = inWindowFindBar.queryEditorSelectedRange
+        isSelectingSearchMatch = true
         textView.setSelectedRange(range)
         textView.scrollRangeToVisible(range)
         textView.showFindIndicator(for: range)
+        isSelectingSearchMatch = false
+        inWindowFindBar.restoreTypingFocus(previous: previous, selectedRange: typedRange)
+    }
 
-        let total = TextSearch.countMatches(query, in: content, options: options)
-        let index = TextSearch.matchNumber(at: range, for: query, in: content, options: options)
-        inWindowFindBar.setStatus(total > 0 ? "\(index) of \(total)" : "Found")
+    private func applySearchHighlights(_ ranges: [NSRange], around index: Int) {
+        clearSearchHighlights()
+        guard let layout = textView.layoutManager, !ranges.isEmpty else { return }
+        let slice = highlightSlice(of: ranges, around: index)
+        let color = searchHighlightColor()
+        for range in slice {
+            layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
+        }
+        highlightedFindRanges = Array(slice)
+    }
+
+    private func highlightSlice(of ranges: [NSRange], around index: Int) -> ArraySlice<NSRange> {
+        guard ranges.count > findHighlightLimit else { return ranges[...] }
+        let half = findHighlightLimit / 2
+        var start = max(0, index - half)
+        let end = min(ranges.count, start + findHighlightLimit)
+        start = max(0, end - findHighlightLimit)
+        return ranges[start..<end]
+    }
+
+    private func searchHighlightColor() -> NSColor {
+        let theme = EditorPreferences.shared.effectiveTheme
+        if theme.isDark {
+            return NSColor(calibratedRed: 0.72, green: 0.55, blue: 0.12, alpha: 0.85)
+        }
+        return NSColor(calibratedRed: 1.0, green: 0.86, blue: 0.35, alpha: 0.95)
+    }
+
+    private func clearSearchHighlights() {
+        guard let layout = textView.layoutManager else {
+            highlightedFindRanges = []
+            return
+        }
+        if document.isRichText {
+            RichTextFormatting.refreshDisplayColors(EditorPreferences.shared.effectiveTheme, to: textView)
+        } else {
+            let length = textView.textStorage?.length ?? 0
+            for range in highlightedFindRanges {
+                let clamped = clampedRange(range, length: length)
+                if clamped.length > 0 {
+                    layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: clamped)
+                }
+            }
+        }
+        highlightedFindRanges = []
+    }
+
+    private func clampedRange(_ range: NSRange, length: Int) -> NSRange {
+        guard range.location < length, range.location != NSNotFound else {
+            return NSRange(location: min(max(0, length), length), length: 0)
+        }
+        let end = min(length, range.location + max(0, range.length))
+        return NSRange(location: range.location, length: end - range.location)
     }
 
     func zoomIn() { EditorPreferences.shared.fontSize += 1 }
@@ -757,8 +881,14 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
 }
 
 extension EditorViewController: InWindowFindBarDelegate {
-    func findBar(_ bar: InWindowFindBar, didSearch query: String, options: TextSearchOptions, forward: Bool) {
-        performFind(query: query, options: options, forward: forward)
+    func findBar(
+        _ bar: InWindowFindBar,
+        didSearch query: String,
+        options: TextSearchOptions,
+        forward: Bool,
+        fromAnchor: Bool
+    ) {
+        performFind(query: query, options: options, forward: forward, fromAnchor: fromAnchor)
     }
 
     func findBarDidClose(_ bar: InWindowFindBar) {

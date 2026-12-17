@@ -4,7 +4,7 @@ TextPad is a lightweight text editor for macOS and Windows. The two editions sha
 
 | Platform | Current version | Implementation | Project |
 |---|---:|---|---|
-| macOS | 1.5.14 | Swift and AppKit | [`macos/`](macos/) |
+| macOS | 1.5.15 | Swift and AppKit | [`macos/`](macos/) |
 | Windows | 1.5.14 | C#, WPF and .NET 8 | [`windows/`](windows/) |
 
 ## Repository layout
@@ -59,7 +59,7 @@ See the platform README for requirements, installer commands and output location
 
 Use independent tags and GitHub releases:
 
-- `macos-v1.5.14`
+- `macos-v1.5.15`
 - `windows-v1.5.14`
 
 Each release should contain only that platform's binaries. See [`docs/releasing.md`](docs/releasing.md).

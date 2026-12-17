@@ -106,7 +106,7 @@ final class FindReplaceController: NSWindowController {
         }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
-        findField.becomeFirstResponder()
+        window?.makeFirstResponder(findField)
     }
 
     private func searchOptions() -> NSString.CompareOptions {

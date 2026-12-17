@@ -1,7 +1,13 @@
 import AppKit
 
 protocol InWindowFindBarDelegate: AnyObject {
-    func findBar(_ bar: InWindowFindBar, didSearch query: String, options: TextSearchOptions, forward: Bool)
+    func findBar(
+        _ bar: InWindowFindBar,
+        didSearch query: String,
+        options: TextSearchOptions,
+        forward: Bool,
+        fromAnchor: Bool
+    )
     func findBarDidClose(_ bar: InWindowFindBar)
 }
 
@@ -72,6 +78,10 @@ final class InWindowFindBar: NSView {
         statusLabel.font = NSFont.systemFont(ofSize: 11)
         statusLabel.alignment = .right
 
+        statusLabel.lineBreakMode = .byTruncatingTail
+        findField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        findField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         let controls = [findField, prevButton, nextButton, caseButton, statusLabel, closeButton]
         controls.forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
 
@@ -87,27 +97,28 @@ final class InWindowFindBar: NSView {
             findField.centerYAnchor.constraint(equalTo: centerYAnchor),
             findField.trailingAnchor.constraint(equalTo: prevButton.leadingAnchor, constant: -8),
 
+            prevButton.trailingAnchor.constraint(equalTo: nextButton.leadingAnchor, constant: -2),
             prevButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             prevButton.widthAnchor.constraint(equalToConstant: 28),
             prevButton.heightAnchor.constraint(equalToConstant: 24),
 
-            nextButton.leadingAnchor.constraint(equalTo: prevButton.trailingAnchor, constant: 2),
+            nextButton.trailingAnchor.constraint(equalTo: caseButton.leadingAnchor, constant: -6),
             nextButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             nextButton.widthAnchor.constraint(equalToConstant: 28),
             nextButton.heightAnchor.constraint(equalToConstant: 24),
 
-            caseButton.leadingAnchor.constraint(equalTo: nextButton.trailingAnchor, constant: 8),
+            caseButton.trailingAnchor.constraint(equalTo: statusLabel.leadingAnchor, constant: -8),
             caseButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             caseButton.widthAnchor.constraint(equalToConstant: 32),
+
+            statusLabel.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -8),
+            statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            statusLabel.widthAnchor.constraint(equalToConstant: 96),
 
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.widthAnchor.constraint(equalToConstant: 28),
-            closeButton.heightAnchor.constraint(equalToConstant: 24),
-
-            statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            statusLabel.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -8),
-            statusLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
+            closeButton.heightAnchor.constraint(equalToConstant: 24)
         ])
     }
 
@@ -127,12 +138,39 @@ final class InWindowFindBar: NSView {
         }
     }
 
-    func prepare(with selection: String) {
-        if !selection.isEmpty, !TextSearch.containsLineBreak(selection) {
-            findField.stringValue = selection
+    /// Shows `query` and moves the keyboard into the field. The field has to be
+    /// on screen first: a hidden control cannot become first responder.
+    func present(query: String) {
+        findField.stringValue = query
+        focusQuery(selectingAll: true)
+        performSearch(forward: true, fromAnchor: true)
+    }
+
+    func focusQuery(selectingAll: Bool) {
+        window?.makeFirstResponder(findField)
+        guard let editor = findField.currentEditor() else { return }
+        if selectingAll {
+            editor.selectedRange = NSRange(location: 0, length: (findField.stringValue as NSString).length)
         }
-        findField.becomeFirstResponder()
-        performSearch(forward: true)
+    }
+
+    /// Selecting a match in the document can take first responder away from the
+    /// field editor. Put it back without moving the insertion point inside the query.
+    func restoreTypingFocus(previous: NSResponder?, selectedRange: NSRange?) {
+        guard let previous else { return }
+        guard window?.firstResponder !== previous else { return }
+        let typingInBar = previous === findField
+            || (previous as? NSView)?.isDescendant(of: self) == true
+            || previous === findField.currentEditor()
+        guard typingInBar else { return }
+        window?.makeFirstResponder(findField)
+        if let selectedRange {
+            findField.currentEditor()?.selectedRange = selectedRange
+        }
+    }
+
+    var queryEditorSelectedRange: NSRange? {
+        findField.currentEditor()?.selectedRange
     }
 
     func setStatus(_ text: String) {
@@ -142,23 +180,29 @@ final class InWindowFindBar: NSView {
     var query: String { findField.stringValue }
 
     @objc private func findFieldChanged() {
-        performSearch(forward: true)
+        performSearch(forward: true, fromAnchor: true)
     }
 
     @objc private func findNext() {
-        performSearch(forward: true)
+        performSearch(forward: true, fromAnchor: false)
     }
 
     @objc private func findPrevious() {
-        performSearch(forward: false)
+        performSearch(forward: false, fromAnchor: false)
     }
 
     @objc private func closeBar() {
         delegate?.findBarDidClose(self)
     }
 
-    private func performSearch(forward: Bool) {
-        delegate?.findBar(self, didSearch: findField.stringValue, options: searchOptions, forward: forward)
+    private func performSearch(forward: Bool, fromAnchor: Bool) {
+        delegate?.findBar(
+            self,
+            didSearch: findField.stringValue,
+            options: searchOptions,
+            forward: forward,
+            fromAnchor: fromAnchor
+        )
     }
 }
 
@@ -167,7 +211,7 @@ extension InWindowFindBar: NSSearchFieldDelegate {
         if commandSelector == #selector(NSResponder.insertNewline(_:))
             || commandSelector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) {
             let backward = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
-            performSearch(forward: !backward)
+            performSearch(forward: !backward, fromAnchor: false)
             return true
         }
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) {

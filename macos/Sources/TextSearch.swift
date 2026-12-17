@@ -53,6 +53,48 @@ enum TextSearch {
         return wrapRange.location != NSNotFound ? wrapRange : nil
     }
 
+    /// Every non-overlapping match, in order. A zero-length match is skipped so a
+        /// pattern such as `a*` cannot loop.
+    static func matchRanges(_ searchText: String, in content: NSString, options: TextSearchOptions) -> [NSRange] {
+        guard !searchText.isEmpty, content.length > 0 else { return [] }
+
+        if options.regularExpression || options.wholeWord {
+            let pattern = options.regularExpression
+                ? searchText
+                : "\\b" + NSRegularExpression.escapedPattern(for: searchText) + "\\b"
+            let regexOptions: NSRegularExpression.Options = options.caseSensitive ? [] : .caseInsensitive
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: regexOptions) else { return [] }
+            var ranges: [NSRange] = []
+            var location = 0
+            for match in regex.matches(in: content as String, range: NSRange(location: 0, length: content.length)) {
+                if match.range.length == 0 {
+                    location = max(location, match.range.location + 1)
+                    if location > content.length { break }
+                    continue
+                }
+                if match.range.location < location { continue }
+                ranges.append(match.range)
+                location = NSMaxRange(match.range)
+            }
+            return ranges
+        }
+
+        var compareOptions: NSString.CompareOptions = []
+        if !options.caseSensitive { compareOptions.insert(.caseInsensitive) }
+
+        var ranges: [NSRange] = []
+        var searchRange = NSRange(location: 0, length: content.length)
+        while searchRange.length > 0 {
+            let range = content.range(of: searchText, options: compareOptions, range: searchRange)
+            if range.location == NSNotFound || range.length == 0 { break }
+            ranges.append(range)
+            let next = NSMaxRange(range)
+            if next >= content.length { break }
+            searchRange = NSRange(location: next, length: content.length - next)
+        }
+        return ranges
+    }
+
     static func countMatches(_ searchText: String, in content: NSString, options: TextSearchOptions) -> Int {
         guard !searchText.isEmpty else { return 0 }
 

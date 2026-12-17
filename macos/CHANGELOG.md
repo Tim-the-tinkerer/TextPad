@@ -1,5 +1,10 @@
 # TextPad (macOS) Changelog
 
+## 1.5.15 — 2026-12-10
+
+### Fixed
+- **Find** (⌘F) opens a search field above the document and places the cursor in it. Typing selects the first match at or after the caret and highlights the other matches. Return and Shift-Return move to the next and previous match.
+
 ## 1.5.14 — 2026-11-29
 
 ### Removed
